@@ -1,0 +1,32 @@
+# Aspose.Font for .NET Examples
+
+> 794 C# console programs for Aspose.Font for .NET 26.10.0 (net10.0). An AI agent wrote them, and each one compiled and ran before it was published.
+
+Aspose.Font for .NET is a library for loading, converting, subsetting, merging and rendering fonts, and for reading their glyphs, metrics and tables.
+
+## Start here
+
+- [agents.md](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/agents.md): coding rules, API patterns and common errors
+- [README.md](https://github.com/aspose-font/agentic-net-examples/blob/main/README.md): setup, limits and how the examples are validated
+
+## Categories
+
+- [Conversion](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/conversion/agents.md): Convert fonts between TTF, WOFF and WOFF2, or export them to SVG (73 examples)
+- [Encoding](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/encoding/agents.md): Map characters and character codes to glyph ids and back (84 examples)
+- [Fonts](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/fonts/agents.md): Open fonts from files, streams and byte arrays, inspect them and save copies (77 examples)
+- [Glyphs](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/glyphs/agents.md): List glyphs, look them up by id or text, and read their properties (65 examples)
+- [License Flags](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/license-flags/agents.md): Read a font's embedding permissions (15 examples)
+- [Merging](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/merging/agents.md): Combine characters from two fonts into one (14 examples)
+- [Metadata](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/metadata/agents.md): Read names, families and styles, and write them to reports (98 examples)
+- [Metrics](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/metrics/agents.md): Read glyph widths, kerning, ascender, descender and units per em (134 examples)
+- [Morse Code](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/morse-code/agents.md): Work with Morse text as glyph ids, files and PNG images (25 examples)
+- [Paths](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/paths/agents.md): Read glyph outlines as path segments and export them (46 examples)
+- [Rendering](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/rendering/agents.md): Draw text and glyphs to PNG and BMP images (97 examples)
+- [Subsetting](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/subsetting/agents.md): Keep only the characters you need in a font (39 examples)
+- [Tables](https://raw.githubusercontent.com/aspose-font/agentic-net-examples/main/tables/agents.md): Read TrueType tables such as cmap, name, OS/2 and cvt (27 examples)
+
+## Product
+
+- [Documentation](https://docs.aspose.com/font/net/): developer guide
+- [API reference](https://reference.aspose.com/font/net/): every type and member
+- [NuGet package](https://www.nuget.org/packages/Aspose.Font): install and version history
