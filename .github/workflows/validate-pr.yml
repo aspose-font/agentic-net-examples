@@ -1,8 +1,7 @@
 name: Validate Examples (PR)
 
-# Builds and runs the .cs files a pull request adds or changes:
-#   - category PRs, which go into a version branch such as 26.10.0
-#   - the release PR, which merges that version branch into main
+# Runs on every PR targeting main, such as the one that merges a version branch
+# (26.10.0). Builds and runs the .cs files the PR adds or changes.
 # Build → required: the check fails if any file does not compile.
 # Run   → informational: the sample fonts are not in this repo, and the drawing
 #         API works only on Windows, so many examples can't finish here.
@@ -11,7 +10,6 @@ on:
   pull_request:
     branches:
       - main
-      - '[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
