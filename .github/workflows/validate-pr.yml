@@ -1,0 +1,186 @@
+name: Validate Examples (PR)
+
+# Builds and runs the .cs files a pull request adds or changes:
+#   - category PRs, which go into a version branch such as 26.10.0
+#   - the release PR, which merges that version branch into main
+# Build → required: the check fails if any file does not compile.
+# Run   → informational: the sample fonts are not in this repo, and the drawing
+#         API works only on Windows, so many examples can't finish here.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build & Run changed examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_CLI_UI_LANGUAGE: en
+      WORKERS: "4"
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # needed to compare with the base branch
+
+      - name: Get changed .cs files
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git -c core.quotepath=off diff --name-only --diff-filter=ACMR "$BASE...$HEAD" -- '*.cs' > "$RUNNER_TEMP/changed.txt"
+          COUNT=$(wc -l < "$RUNNER_TEMP/changed.txt" | tr -d ' ')
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "$COUNT .cs file(s) added or changed"
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No .cs files in this PR, nothing to validate." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The version the examples were generated with, from the category's agents.md;
+      # else the version branch's name; else the latest stable release on NuGet.
+      - name: Detect Aspose.Font version
+        id: version
+        if: steps.changed.outputs.count != '0'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          is_version() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+          VERSION=""
+          FOLDER=$(head -n 1 "$RUNNER_TEMP/changed.txt" | cut -d/ -f1)
+          if [ -f "$FOLDER/agents.md" ]; then
+            VERSION=$(sed -n 's/^package_version:[[:space:]]*//p' "$FOLDER/agents.md" | head -n 1 | tr -d '\r ')
+          fi
+          is_version "$VERSION" || VERSION="$BASE_REF"
+          is_version "$VERSION" || VERSION="$HEAD_REF"
+          is_version "$VERSION" || VERSION=$(curl -fsSL --compressed https://api.nuget.org/v3-flatcontainer/aspose.font/index.json \
+            | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' | tr -d '"' | sort -V | tail -n 1)
+          is_version "$VERSION" || { echo "::error::Could not detect the Aspose.Font version"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Using Aspose.Font $VERSION"
+
+      - name: Setup .NET
+        if: steps.changed.outputs.count != '0'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      # One project per worker, so several examples can build at the same time.
+      - name: Setup build projects
+        if: steps.changed.outputs.count != '0'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for n in $(seq "$WORKERS"); do
+            DIR="$RUNNER_TEMP/build/$n"
+            mkdir -p "$DIR"
+            printf '%s\n' \
+              '<Project Sdk="Microsoft.NET.Sdk">' \
+              '  <PropertyGroup>' \
+              '    <OutputType>Exe</OutputType>' \
+              '    <TargetFramework>net10.0</TargetFramework>' \
+              '    <Nullable>enable</Nullable>' \
+              '    <ImplicitUsings>enable</ImplicitUsings>' \
+              '  </PropertyGroup>' \
+              '  <ItemGroup>' \
+              "    <PackageReference Include=\"Aspose.Font\" Version=\"$VERSION\" />" \
+              '    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />' \
+              '  </ItemGroup>' \
+              '</Project>' > "$DIR/example.csproj"
+            dotnet restore "$DIR/example.csproj" --verbosity quiet
+          done
+
+      - name: Build & run examples
+        if: steps.changed.outputs.count != '0'
+        env:
+          TOTAL: ${{ steps.changed.outputs.count }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set +e
+          OUT="$RUNNER_TEMP/results"
+          mkdir -p "$OUT"
+
+          worker() {
+            local n=$1 dir="$RUNNER_TEMP/build/$1" f log code
+            while IFS= read -r f <&3; do
+              cp "$f" "$dir/Program.cs"
+              rm -rf "$dir/output"
+              log=$(dotnet build "$dir/example.csproj" --no-restore --no-incremental --tl:off 2>&1 < /dev/null)
+              code=$?
+              if [ $code -ne 0 ] || ! grep -q "Build succeeded" <<< "$log"; then
+                echo "$f" >> "$OUT/fail.$n"
+                {
+                  echo "<details><summary><code>$f</code></summary>"
+                  echo ""
+                  echo '```'
+                  grep -E "error [A-Z]+[0-9]+|error :" <<< "$log" | sed -E 's/^.*(Program\.cs\([0-9,]+\))/\1/; s/ \[[^]]*\]$//' | sort -u | head -n 20
+                  echo '```'
+                  echo "</details>"
+                  echo ""
+                } >> "$OUT/errors.$n"
+                echo "::error file=$f::Build failed"
+                echo "❌ $f"
+                grep -E "error [A-Z]+[0-9]+" <<< "$log" | sort -u | head -n 5
+                continue
+              fi
+              echo "$f" >> "$OUT/pass.$n"
+              log=$(cd "$dir" && timeout 15s dotnet bin/Debug/net10.0/example.dll 2>&1 < /dev/null)
+              code=$?
+              if grep -qiE "file not found|could not find|FileNotFound|DirectoryNotFound|not supported on this platform|PlatformNotSupported" <<< "$log"; then
+                echo "$f" >> "$OUT/skip.$n"; echo "✅ built, can't run here: $f"
+              elif [ $code -eq 0 ] && ! grep -qE "^Error: |Unhandled exception" <<< "$log"; then
+                echo "$f" >> "$OUT/ran.$n"; echo "✅ built and ran: $f"
+              else
+                echo "$f" >> "$OUT/runerr.$n"; echo "✅ built, ⚠️ run error (exit $code): $f"
+              fi
+            done 3< <(awk -v w="$WORKERS" -v n="$n" 'NR % w == n - 1' "$RUNNER_TEMP/changed.txt")
+          }
+          for n in $(seq "$WORKERS"); do worker "$n" & done
+          wait
+
+          count() { cat "$OUT/$1".* 2>/dev/null | wc -l | tr -d ' '; }
+          PASS=$(count pass); FAIL=$(count fail)
+          {
+            echo "## Validation results"
+            echo ""
+            echo "**Aspose.Font** $VERSION · **$TOTAL** file(s) added or changed"
+            echo ""
+            echo "| Build | Files |"
+            echo "|---|---|"
+            echo "| ✅ Compiled | $PASS |"
+            echo "| ❌ Failed | $FAIL |"
+            echo ""
+            echo "| Run (informational) | Files |"
+            echo "|---|---|"
+            echo "| ✅ Ran without errors | $(count ran) |"
+            echo "| ➖ Can't run here (needs a sample font or Windows) | $(count skip) |"
+            echo "| ⚠️ Other run errors | $(count runerr) |"
+            if [ "$FAIL" -gt 0 ]; then
+              echo ""
+              echo "### ❌ Build failures"
+              echo ""
+              cat "$OUT"/errors.*
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Every file must have been checked, and must compile.
+          if [ $((PASS + FAIL)) -ne "$TOTAL" ]; then
+            echo "::error::Only $((PASS + FAIL)) of $TOTAL files were checked"
+            exit 1
+          fi
+          [ "$FAIL" -eq 0 ]
